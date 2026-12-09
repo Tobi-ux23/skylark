@@ -1,0 +1,136 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", "Outfit", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* =========================================================
+   COMPREHENSIVE NIGHT MODE / DARK THEME OVERRIDES
+   ========================================================= */
+
+html.dark, body.dark, #root.dark, .dark {
+  color-scheme: dark;
+  background-color: #09090b !important; /* stone-950 */
+  color: #f4f4f5 !important; /* stone-100 */
+}
+
+/* Structural Panels & Containers */
+.dark #skylark-sidebar,
+.dark #skylark-cart-panel,
+.dark header,
+.dark aside,
+.dark nav,
+.dark .bg-white {
+  background-color: #18181b !important; /* stone-900 */
+  color: #f4f4f5 !important;
+}
+
+.dark .bg-stone-50,
+.dark .bg-stone-50\/50,
+.dark .bg-stone-50\/80,
+.dark .bg-stone-50\/90,
+.dark .bg-stone-50\/40 {
+  background-color: #09090b !important; /* stone-950 */
+}
+
+.dark .bg-stone-100,
+.dark .bg-stone-100\/30,
+.dark .bg-stone-100\/50,
+.dark .bg-stone-100\/70,
+.dark .bg-stone-100\/80,
+.dark .bg-stone-100\/90 {
+  background-color: #27272a !important; /* stone-800 */
+}
+
+.dark .bg-stone-200,
+.dark .bg-stone-200\/50,
+.dark .bg-stone-200\/60,
+.dark .bg-stone-200\/80 {
+  background-color: #3f3f46 !important; /* stone-700 */
+}
+
+/* Cards & Modals */
+.dark .bg-white\/80,
+.dark .bg-white\/90,
+.dark .bg-white\/70,
+.dark .bg-white\/95 {
+  background-color: rgba(24, 24, 27, 0.95) !important;
+}
+
+/* Text Colors */
+.dark .text-stone-900,
+.dark .text-stone-800,
+.dark .text-stone-700,
+.dark .text-stone-950 {
+  color: #f4f4f5 !important; /* stone-100 */
+}
+
+.dark .text-stone-600,
+.dark .text-stone-500 {
+  color: #d4d4d8 !important; /* stone-300 */
+}
+
+.dark .text-stone-400 {
+  color: #a1a1aa !important; /* stone-400 */
+}
+
+/* Borders & Dividers */
+.dark .border-stone-50,
+.dark .border-stone-50\/50,
+.dark .border-stone-100,
+.dark .border-stone-100\/30,
+.dark .border-stone-100\/50,
+.dark .border-stone-150,
+.dark .border-stone-200,
+.dark .border-stone-200\/30,
+.dark .border-stone-200\/50,
+.dark .border-stone-200\/60,
+.dark .border-stone-200\/80,
+.dark .border-stone-200\/90,
+.dark .border-stone-300 {
+  border-color: #27272a !important; /* stone-800 */
+}
+
+/* Inputs, Textareas, Selects */
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: #27272a !important;
+  color: #f4f4f5 !important;
+  border-color: #3f3f46 !important;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #a1a1aa !important;
+}
+
+/* Hover States in Dark Mode */
+.dark .hover\:bg-stone-50:hover,
+.dark .hover\:bg-stone-50\/80:hover {
+  background-color: #27272a !important;
+}
+
+.dark .hover\:bg-stone-100:hover,
+.dark .hover\:bg-stone-100\/80:hover {
+  background-color: #3f3f46 !important;
+}
+
+.dark .hover\:bg-stone-200:hover,
+.dark .hover\:bg-stone-200\/60:hover {
+  background-color: #52525b !important;
+}
+
+/* Dropdown menus & Modals in dark mode */
+.dark .shadow-2xl,
+.dark .shadow-xl,
+.dark .shadow-lg,
+.dark .shadow-md {
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.8), 0 8px 10px -6px rgba(0, 0, 0, 0.8) !important;
+}
+
+

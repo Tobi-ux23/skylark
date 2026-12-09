@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with role-based access details",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "The unique user ID matching request.auth.uid"
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "seller", "admin"],
+          "description": "User system permission role"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User visible name"
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "User profile picture URL"
+        },
+        "shippingAddress": {
+          "type": "object",
+          "description": "Optional shipping address for customers"
+        }
+      },
+      "required": ["uid", "email", "role", "displayName"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order transaction records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "productList": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "paymentStatus": { "type": "string" },
+        "orderStatus": { "type": "string" },
+        "shippingDetails": { "type": "object" },
+        "timestamp": { "type": "string" },
+        "customerCleared": { "type": "boolean" }
+      },
+      "required": ["id", "customerId", "customerName", "customerEmail", "productList", "totalAmount", "paymentStatus", "orderStatus", "shippingDetails", "timestamp"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "Collection of user profile records"
+    },
+    "orders/{orderId}": {
+      "schema": "Order",
+      "description": "Collection of customer order transaction records"
+    }
+  }
+}

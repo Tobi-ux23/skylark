@@ -1,0 +1,6 @@
+{
+  "name": "SKYLARK PORTAL",
+  "description": "Interactive Flutter architecture blueprint, database schema, and live simulator for a production-ready, dual-sided aesthetic marketplace with Customer App and Seller Dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
