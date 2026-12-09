@@ -15,15 +15,17 @@ import {
   ChevronRight, 
   Info, 
   Lock, 
-  QrCode, 
   Coins,
   Star,
   X,
-  Tag
+  Tag,
+  CreditCard,
+  AlertCircle
 } from 'lucide-react';
 import { CartItem, Product, Coupon, UserProfile, SavedAddressProfile } from '../types';
 import { db } from '../firebase';
 import { doc, setDoc } from 'firebase/firestore';
+import { fetchRazorpayStatus, initiateRazorpayCheckout } from '../utils/razorpay';
 
 interface CartCheckoutViewProps {
   cart: CartItem[];
@@ -45,6 +47,8 @@ interface CartCheckoutViewProps {
     shippingFee?: number;
     paymentMethod?: string;
     paymentStatus?: string;
+    razorpayOrderId?: string;
+    razorpayPaymentId?: string;
   }) => void;
   setActiveTab: (tab: string) => void;
   coupons?: Coupon[];
@@ -203,9 +207,18 @@ export default function CartCheckoutView({
   };
 
   // Payment State
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'cod'>('upi');
-  const [upiId, setUpiId] = useState('alina@okaxis');
+  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
+  const [razorpayConfigured, setRazorpayConfigured] = useState<boolean | null>(null);
+  const [razorpayMode, setRazorpayMode] = useState<'test' | 'live' | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(true);
+
+  React.useEffect(() => {
+    fetchRazorpayStatus().then((status) => {
+      setRazorpayConfigured(status.configured);
+      setRazorpayMode(status.mode);
+    });
+  }, []);
 
   // Promo Code State - No automatic/special discount by default on load
   const [promoCode, setPromoCode] = useState('');
@@ -225,6 +238,7 @@ export default function CartCheckoutView({
     billingAddress: string;
     paymentMethod: string;
     estimatedDelivery: string;
+    razorpayPaymentId?: string;
   } | null>(null);
 
   const [isProcessing, setIsProcessing] = useState(false);
@@ -330,8 +344,10 @@ export default function CartCheckoutView({
     setPromoCode('');
   };
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCheckoutError(null);
+
     if (
       !firstName.trim() ||
       !lastName.trim() ||
@@ -343,56 +359,106 @@ export default function CartCheckoutView({
       !state.trim() ||
       !zipCode.trim()
     ) {
-      alert('Please fill out all required Contact Information and Billing Address fields.');
+      setCheckoutError('Please fill out all required Contact Information and Billing Address fields.');
       return;
     }
 
     if (!termsAccepted) {
-      alert('You must accept the Terms of Service and Privacy Policy to proceed.');
+      setCheckoutError('You must accept the Terms of Service and Privacy Policy to proceed.');
       return;
     }
 
+    const billingName = `${firstName.trim()} ${lastName.trim()}`;
+    const billingAddressStr = `${address.trim()}, ${apartment ? apartment.trim() + ', ' : ''}${city.trim()}, ${state.trim()} - ${zipCode.trim()}`;
+    const estimatedDelivery = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toLocaleDateString([], {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+    });
+
     setIsProcessing(true);
 
-    setTimeout(() => {
-      setIsProcessing(false);
-      const generatedId = `order-${Math.floor(1000 + Math.random() * 9000)}`;
-      const billingName = `${firstName} ${lastName}`;
-      const billingAddressStr = `${address}, ${apartment ? apartment + ', ' : ''}${city}, ${state} - ${zipCode}`;
-      
-      setPlacedOrder({
-        id: generatedId,
-        totalAmount: total,
-        billingName,
-        billingPhone: phone,
-        billingAddress: billingAddressStr,
-        paymentMethod: paymentMethod === 'upi' ? 'UPI Transfer' : 'Cash on Delivery (COD)',
-        estimatedDelivery: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
-      });
+    if (paymentMethod === 'razorpay') {
+      try {
+        const verified = await initiateRazorpayCheckout({
+          cart,
+          couponCode: appliedPromo,
+          customerName: billingName,
+          customerEmail: email.trim(),
+          customerPhone: phone.trim(),
+        });
 
-      const formattedPaymentMethod = paymentMethod === 'upi' ? 'UPI Transfer' : 'Cash on Delivery (COD)';
-      const formattedPaymentStatus = paymentMethod === 'upi' ? 'Paid' : 'COD (Pending)';
+        const generatedId = `order-${Math.floor(1000 + Math.random() * 9000)}`;
+        setPlacedOrder({
+          id: generatedId,
+          totalAmount: verified.totalInr,
+          billingName,
+          billingPhone: phone.trim(),
+          billingAddress: billingAddressStr,
+          paymentMethod: 'Razorpay (Online)',
+          estimatedDelivery,
+          razorpayPaymentId: verified.razorpayPaymentId,
+        });
 
-      // Clear the Cart & Trigger main App listener
-      onCheckoutSuccess({
-        shippingDetails: {
-          name: billingName,
-          address: `${address}${apartment ? ', ' + apartment : ''}${state ? ', ' + state : ''}`,
-          city: city,
-          zipCode: zipCode,
-          phone: phone
-        },
-        customerEmail: email,
-        customerName: billingName,
-        totalAmount: total,
-        discountAmount: finalDiscount,
-        shippingFee: shippingFee,
-        paymentMethod: formattedPaymentMethod,
-        paymentStatus: formattedPaymentStatus
-      });
-      setCart([]);
-      setStep(3);
-    }, 2200);
+        onCheckoutSuccess({
+          shippingDetails: {
+            name: billingName,
+            address: `${address.trim()}${apartment ? ', ' + apartment.trim() : ''}${state ? ', ' + state.trim() : ''}`,
+            city: city.trim(),
+            zipCode: zipCode.trim(),
+            phone: phone.trim(),
+          },
+          customerEmail: email.trim(),
+          customerName: billingName,
+          totalAmount: verified.totalInr,
+          discountAmount: verified.discountAmount,
+          shippingFee: verified.shippingFee,
+          paymentMethod: 'Razorpay (Online)',
+          paymentStatus: 'Paid',
+          razorpayOrderId: verified.razorpayOrderId,
+          razorpayPaymentId: verified.razorpayPaymentId,
+        });
+        setCart([]);
+        setStep(3);
+      } catch (err) {
+        setCheckoutError(err instanceof Error ? err.message : 'Razorpay payment failed.');
+      } finally {
+        setIsProcessing(false);
+      }
+      return;
+    }
+
+    // Cash on Delivery (COD) flow
+    const generatedId = `order-${Math.floor(1000 + Math.random() * 9000)}`;
+    setPlacedOrder({
+      id: generatedId,
+      totalAmount: total,
+      billingName,
+      billingPhone: phone.trim(),
+      billingAddress: billingAddressStr,
+      paymentMethod: 'Cash on Delivery (COD)',
+      estimatedDelivery,
+    });
+
+    onCheckoutSuccess({
+      shippingDetails: {
+        name: billingName,
+        address: `${address.trim()}${apartment ? ', ' + apartment.trim() : ''}${state ? ', ' + state.trim() : ''}`,
+        city: city.trim(),
+        zipCode: zipCode.trim(),
+        phone: phone.trim(),
+      },
+      customerEmail: email.trim(),
+      customerName: billingName,
+      totalAmount: total,
+      discountAmount: finalDiscount,
+      shippingFee: shippingFee,
+      paymentMethod: 'Cash on Delivery (COD)',
+      paymentStatus: 'COD (Pending)',
+    });
+    setCart([]);
+    setIsProcessing(false);
+    setStep(3);
   };
 
   return (
@@ -502,15 +568,27 @@ export default function CartCheckoutView({
                 <span className="text-stone-400 font-medium">Estimated Arrival:</span>
                 <p className="font-bold text-emerald-600">{placedOrder.estimatedDelivery}</p>
               </div>
+              {placedOrder.razorpayPaymentId && (
+                <div className="col-span-1 md:col-span-2 space-y-1 pt-2 border-t border-stone-200/60">
+                  <span className="text-stone-400 font-medium">Razorpay Transaction ID:</span>
+                  <p className="font-mono font-bold text-emerald-700">{placedOrder.razorpayPaymentId}</p>
+                </div>
+              )}
             </div>
           </div>
 
           <div className="p-4 bg-indigo-50/50 border border-indigo-100 rounded-2xl flex items-start gap-3">
             <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
             <div className="text-xs text-stone-600 space-y-1">
-              <p className="font-bold">Real-time Firebase Transit Record Created</p>
+              <p className="font-bold">
+                {razorpayMode === 'live' && placedOrder.paymentMethod === 'Razorpay (Online)'
+                  ? 'Order Confirmed'
+                  : 'Order Successful in Test Mode'}
+              </p>
               <p className="leading-relaxed font-medium text-stone-500">
-                A live tracking reference has been saved inside our databases. Our dispatch agents are currently preparing your customized package!
+                {razorpayMode === 'live' && placedOrder.paymentMethod === 'Razorpay (Online)'
+                  ? 'Your payment has been verified and this order has been saved to your order history.'
+                  : 'Reminder: This order was placed in test mode only — it is not ordering or shipping any real product in real life.'}
               </p>
             </div>
           </div>
@@ -978,33 +1056,44 @@ export default function CartCheckoutView({
                   </div>
                 )}
 
-                {/* 3. Payment Method Card (Contains UPI and COD) */}
+                {/* 3. Payment Method Card (Razorpay Online & COD) */}
                 <div className="bg-white border border-stone-150 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-xs space-y-4">
-                  <div className="flex items-center gap-2 pb-2 border-b border-stone-100">
-                    <span className="w-5 h-5 rounded-full bg-stone-100 text-stone-700 text-[10px] font-bold flex items-center justify-center">3</span>
-                    <h3 className="font-sans font-extrabold text-stone-900 text-sm">Payment Method</h3>
+                  <div className="flex items-center justify-between pb-2 border-b border-stone-100">
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-stone-100 text-stone-700 text-[10px] font-bold flex items-center justify-center">3</span>
+                      <h3 className="font-sans font-extrabold text-stone-900 text-sm">Payment Method</h3>
+                    </div>
+                    <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                      Razorpay Secured
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod('upi')}
+                      onClick={() => {
+                        setPaymentMethod('razorpay');
+                        setCheckoutError(null);
+                      }}
                       className={`p-4 rounded-2xl border flex flex-col items-center justify-center gap-2 transition-all cursor-pointer ${
-                        paymentMethod === 'upi'
+                        paymentMethod === 'razorpay'
                           ? 'border-indigo-600 bg-indigo-50/40 text-indigo-700 shadow-3xs'
                           : 'border-stone-200 hover:bg-stone-50 text-stone-500'
                       }`}
                     >
-                      <QrCode className="w-6 h-6 stroke-[1.8]" />
+                      <CreditCard className="w-6 h-6 stroke-[1.8]" />
                       <div className="text-center">
-                        <p className="text-xs font-bold leading-tight">Instant UPI QR</p>
-                        <p className="text-[9px] text-stone-400 mt-0.5">BHIM, GPay, PhonePe</p>
+                        <p className="text-xs font-bold leading-tight">Razorpay Online</p>
+                        <p className="text-[9px] text-stone-400 mt-0.5">UPI, Cards, NetBanking</p>
                       </div>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod('cod')}
+                      onClick={() => {
+                        setPaymentMethod('cod');
+                        setCheckoutError(null);
+                      }}
                       className={`p-4 rounded-2xl border flex flex-col items-center justify-center gap-2 transition-all cursor-pointer ${
                         paymentMethod === 'cod'
                           ? 'border-indigo-600 bg-indigo-50/40 text-indigo-700 shadow-3xs'
@@ -1020,47 +1109,54 @@ export default function CartCheckoutView({
                   </div>
 
                   {/* Payment Info Body */}
-                  <div className="p-4 bg-stone-50 rounded-2xl border border-stone-150/70 space-y-3.5">
-                    {paymentMethod === 'upi' ? (
-                      /* UPI Payment Flow Detail with elegant QR and Input Code */
-                      <div className="space-y-3">
-                        <div className="flex flex-col sm:flex-row items-center gap-4">
-                          {/* Ambient Glowing QR Code */}
-                          <div className="w-24 h-24 bg-white border border-stone-200 rounded-xl p-2.5 flex items-center justify-center shadow-3xs shrink-0 relative group">
-                            <img 
-                              src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=upi://pay?pa=skylarkstore@okicici%26pn=Skylark%2520Boutique%26am=${total.toFixed(2)}%26cu=INR`}
-                              alt="UPI QR Payment"
-                              className="w-full h-full object-contain"
-                            />
-                            <div className="absolute inset-0 bg-indigo-600/5 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </div>
-
-                          <div className="space-y-1 text-center sm:text-left">
-                            <span className="text-[9px] font-extrabold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md uppercase tracking-wider">
-                              Scan & Pay instantly
+                  <div className="p-4 bg-stone-50 rounded-2xl border border-stone-150/70 space-y-3">
+                    {paymentMethod === 'razorpay' ? (
+                      <div className="space-y-2.5 text-left">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[10px] font-extrabold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-md uppercase tracking-wider flex items-center gap-1.5">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            Razorpay Standard Checkout
+                          </span>
+                          <span className="text-xs font-mono font-black text-stone-900">
+                            Pay ₹{total.toFixed(2)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-stone-500 font-medium leading-relaxed">
+                          Clicking Pay opens Razorpay with <strong>UPI</strong>, <strong>Cards</strong>, and <strong>NetBanking</strong> only, backed by server-side signature verification.
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {['UPI QR / Apps', 'Visa / Mastercard', 'RuPay', 'NetBanking'].map((label) => (
+                            <span
+                              key={label}
+                              className="text-[9px] font-bold bg-white border border-stone-200 text-stone-600 px-2 py-0.5 rounded-md"
+                            >
+                              {label}
                             </span>
-                            <p className="text-xs font-bold text-stone-800">Skylark Boutique Merchant Desk</p>
-                            <p className="text-[10px] text-stone-400 font-medium">Scan using any UPI app to pay <strong className="text-stone-700">₹{total.toFixed(2)}</strong> instantly.</p>
-                          </div>
+                          ))}
                         </div>
 
-                        <div className="pt-2 border-t border-stone-200/60">
-                          <label className="text-[10px] font-bold text-stone-400 uppercase tracking-wider block mb-1">Or enter your UPI ID *</label>
-                          <input
-                            type="text"
-                            required={paymentMethod === 'upi'}
-                            placeholder="UPI ID (e.g. username@upi)"
-                            value={upiId}
-                            onChange={(e) => setUpiId(e.target.value)}
-                            className="w-full bg-white border border-stone-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono font-bold text-stone-800"
-                          />
-                        </div>
+                        {razorpayConfigured === false && (
+                          <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2 text-[11px] text-amber-800 font-medium">
+                            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            <span>
+                              Razorpay keys are not configured yet. Add <strong className="font-mono">RAZORPAY_KEY_ID</strong> and <strong className="font-mono">RAZORPAY_KEY_SECRET</strong> in Settings → Secrets to activate live Razorpay payments, or select Cash on Delivery.
+                            </span>
+                          </div>
+                        )}
+                        {razorpayConfigured === true && razorpayMode === 'test' && (
+                          <div className="mt-2 p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl flex items-start gap-2 text-[11px] text-indigo-900 font-medium">
+                            <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>Test Mode Active:</strong> This payment is running in test mode only — no real money will be charged and no real product will be ordered.
+                            </span>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       /* COD Payment Detail */
                       <div className="space-y-1.5 text-left">
                         <div className="flex items-center gap-1 text-indigo-700 text-xs font-bold uppercase tracking-wider">
-                          <Sparkles className="w-4 h-4 text-amber-500 animate-spin" />
+                          <Sparkles className="w-4 h-4 text-amber-500" />
                           <span>Cash on Delivery Selected</span>
                         </div>
                         <p className="text-[10px] text-stone-500 leading-relaxed font-semibold">
@@ -1082,9 +1178,16 @@ export default function CartCheckoutView({
                       className="mt-1 w-4 h-4 text-indigo-600 border-stone-300 rounded focus:ring-indigo-500"
                     />
                     <span className="text-[11px] text-stone-500 font-semibold leading-relaxed">
-                      I agree to the <a href="#terms" onClick={(e) => { e.preventDefault(); alert('Skylark Portal Terms of Service: Customer agreements require compliance with custom apparel design metrics and standard courier guidelines.'); }} className="text-indigo-600 hover:underline">Terms of Service</a> and <a href="#privacy" onClick={(e) => { e.preventDefault(); alert('Skylark Portal Privacy Policy: We secure customer address and contact logs strictly in protected Firebase servers. Your financial information is fully encrypted.'); }} className="text-indigo-600 hover:underline">Privacy Policy</a>. Hand-arranged bespoke items are final sale.
+                      I agree to the Terms of Service and Privacy Policy. Hand-arranged bespoke items are final sale.
                     </span>
                   </label>
+
+                  {checkoutError && (
+                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2 text-xs text-rose-700 font-semibold">
+                      <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                      <span>{checkoutError}</span>
+                    </div>
+                  )}
 
                   <button
                     type="submit"
@@ -1097,12 +1200,12 @@ export default function CartCheckoutView({
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                         </svg>
-                        <span>Verifying with Secure Bank Network...</span>
+                        <span>{paymentMethod === 'razorpay' ? 'Processing Razorpay Payment...' : 'Placing Order...'}</span>
                       </>
                     ) : (
                       <>
                         <Lock className="w-4 h-4 text-indigo-200" />
-                        <span>{paymentMethod === 'upi' ? 'Authorize & Pay ₹' + total.toFixed(2) : 'Place Cash on Delivery Order'}</span>
+                        <span>{paymentMethod === 'razorpay' ? `Pay ₹${total.toFixed(2)} with Razorpay` : 'Place Cash on Delivery Order'}</span>
                       </>
                     )}
                   </button>

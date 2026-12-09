@@ -759,6 +759,8 @@ export default function App() {
     shippingFee?: number;
     paymentMethod?: string;
     paymentStatus?: 'Pending' | 'Paid' | 'Failed' | 'COD (Pending)' | 'COD (Paid)';
+    razorpayOrderId?: string;
+    razorpayPaymentId?: string;
   }) => {
     const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
     const totalAmount = details?.totalAmount !== undefined ? details.totalAmount : (subtotal > 0 ? subtotal + 50.00 : 0);
@@ -766,7 +768,7 @@ export default function App() {
     const discountAmount = details?.discountAmount !== undefined ? details.discountAmount : 0;
     const orderId = `order-${Math.floor(100 + Math.random() * 900)}`;
 
-    const paymentMethod = details?.paymentMethod || 'UPI Transfer';
+    const paymentMethod = details?.paymentMethod || 'Razorpay (Online)';
     const isCod = paymentMethod.toLowerCase().includes('cod') || paymentMethod.toLowerCase().includes('cash on delivery');
     const paymentStatus: 'Pending' | 'Paid' | 'Failed' | 'COD (Pending)' | 'COD (Paid)' = 
       details?.paymentStatus || (isCod ? 'COD (Pending)' : 'Paid');
@@ -801,6 +803,8 @@ export default function App() {
       shippingFee,
       paymentMethod,
       paymentStatus,
+      ...(details?.razorpayOrderId ? { razorpayOrderId: details.razorpayOrderId } : {}),
+      ...(details?.razorpayPaymentId ? { razorpayPaymentId: details.razorpayPaymentId } : {}),
       orderStatus: 'Processing',
       shippingDetails: {
         name: details?.shippingDetails?.name || user?.shippingAddress?.name || user?.displayName || 'Alina Putri',
@@ -920,6 +924,7 @@ export default function App() {
                       setCart={setCart}
                       products={products}
                       coupons={coupons}
+                      user={user}
                       onOpenProductDetail={openProductDetail}
                       onCheckoutSuccess={handleCheckoutSuccess}
                       onClose={handleCloseCart}

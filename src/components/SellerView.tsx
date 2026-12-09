@@ -2912,6 +2912,14 @@ export default function SellerView({
                         {ord.paymentMethod || (ord.paymentStatus?.toLowerCase().includes('cod') ? 'Cash on Delivery (COD)' : 'Prepaid')}
                       </span>
                     </div>
+                    {ord.razorpayPaymentId && (
+                      <div className="flex justify-between items-center text-stone-400">
+                        <span>Razorpay Payment ID</span>
+                        <span className="font-mono font-semibold text-indigo-300 text-[10px]">
+                          {ord.razorpayPaymentId}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex justify-between items-center text-stone-400">
                       <span>Payment Status</span>
                       <div className="flex items-center gap-2">

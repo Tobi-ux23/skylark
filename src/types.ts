@@ -59,6 +59,8 @@ export interface Order {
   discountAmount?: number;
   shippingFee?: number;
   customerCleared?: boolean;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
 }
 
 export interface SavedAddressProfile {

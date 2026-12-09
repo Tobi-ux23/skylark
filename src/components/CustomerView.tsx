@@ -3618,6 +3618,11 @@ export default function CustomerView({
                     <span className="font-bold text-stone-800 font-mono text-[11px] block truncate">
                       {ord.paymentMethod || (ord.paymentStatus?.toLowerCase().includes('cod') ? 'Cash on Delivery (COD)' : 'UPI / Online')}
                     </span>
+                    {ord.razorpayPaymentId && (
+                      <span className="block text-[9px] text-indigo-600 font-mono truncate" title={ord.razorpayPaymentId}>
+                        ID: {ord.razorpayPaymentId}
+                      </span>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <span className="block text-[9px] font-black uppercase tracking-wider text-stone-400">Payment Status</span>
